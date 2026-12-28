@@ -55,6 +55,13 @@ const watchEnum = `namespace Arr
 }
 `
 
+// watchPorted is a file the manifest imports nothing from.
+const (
+	portedPath  = "src/MediaFiles/Size.cs"
+	portedAt    = "2222222222222222222222222222222222222222" // before the recorded commit
+	watchPorted = "class Size\n{\n    int Limit = 3200;\n}\n"
+)
+
 func watchManifest(radarrDir string) map[string]any {
 	enum := func(upstream, kind string) map[string]any {
 		return map[string]any{
@@ -89,6 +96,8 @@ func watchManifest(radarrDir string) map[string]any {
 		},
 		"watch": map[string]any{"classes": []any{
 			map[string]any{"key": "audio", "title": "audio", "reason": "releasename reads no audio facts.", "stems": []string{"dts*", "aac"}},
+		}, "ports": []any{
+			map[string]any{"upstream": "sonarr", "path": portedPath, "go": "own.go: limits", "commit": portedAt},
 		}},
 	}
 }
@@ -117,11 +126,13 @@ func newWatchUpstream() *watchUpstream {
 		heads: map[string]string{trashRepo: commitH, sonarrRp: commitH, radarrRp: commitH},
 		files: map[string]string{},
 	}
+	u.put(sonarrRp, portedAt, portedPath, watchPorted)
 	for _, ref := range []string{recordedP, commitH} {
 		for _, repo := range []string{sonarrRp, radarrRp} {
 			u.put(repo, ref, enumPath, watchEnum)
 		}
 		u.put(sonarrRp, ref, parserPath, watchParser)
+		u.put(sonarrRp, ref, portedPath, watchPorted)
 		u.put(trashRepo, ref, sonarrCF+"/amzn.json", cfJSON("amzn-id", `\bamzn\b`, 1))
 		u.put(trashRepo, ref, radarrCF+"/amzn.json", cfJSON("amzn-id", `\bamzn\b`, 1))
 		u.put(trashRepo, ref, sonarrCF+"/funi.json", cfJSON("funi-id", `\bfuni\b`, 1))
@@ -513,6 +524,32 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 		u.atHead(sonarrRp, enumPath, strings.Replace(watchEnum, "        Online\n    }\n", "        Online\n    };\n", 1))
 		if got := runNotices(t, u); len(got) != 0 {
 			t.Errorf("got %v", ids(got))
+		}
+	})
+	t.Run("a file ported by hand is watched whole", func(t *testing.T) {
+		u := newWatchUpstream()
+		u.atHead(sonarrRp, portedPath, strings.Replace(watchPorted, "3200", "3000", 1))
+		got := runNotices(t, u)
+		if len(got) != 1 || got[0].ID != "sonarr-logic-size-cs" ||
+			!strings.Contains(got[0].Body, "- Ported by hand to: `own.go: limits`\n") || !strings.Contains(got[0].Body, "+     int Limit = 3000;") {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("a change of a ported file outlives the refresh that records it", func(t *testing.T) {
+		u := newWatchUpstream()
+		changed := strings.Replace(watchPorted, "3200", "3000", 1)
+		u.put(sonarrRp, recordedP, portedPath, changed)
+		u.atHead(sonarrRp, portedPath, changed)
+		if got := runNotices(t, u); len(got) != 1 || got[0].From != portedAt || !strings.Contains(got[0].Body, "is moved past this change") {
+			t.Errorf("got %v", got)
+		}
+	})
+	t.Run("a ported file that is nowhere is reported", func(t *testing.T) {
+		u := newWatchUpstream()
+		delete(u.files, sonarrRp+"@"+portedAt+"/"+portedPath)
+		u.atHead(sonarrRp, portedPath, "")
+		if got := runNotices(t, u); len(got) != 1 || !strings.Contains(got[0].Body, "the manifest names a wrong path") {
+			t.Errorf("got %v", got)
 		}
 	})
 	t.Run("a removed file is reported", func(t *testing.T) {

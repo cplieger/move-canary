@@ -23,6 +23,7 @@ type report struct {
 	why      string
 	footer   string
 	sections []string
+	ported   string // the Go names written by hand from the file, or none
 }
 
 func (r *report) empty() bool { return len(r.sections) == 0 }
@@ -39,6 +40,9 @@ func (r *report) body() string {
 	head.WriteString(r.intro + "\n\n")
 	if r.file != "" {
 		head.WriteString("- File: " + r.file + "\n")
+	}
+	if r.ported != "" {
+		head.WriteString("- Ported by hand to: " + r.ported + "\n")
 	}
 	if r.why != "" {
 		head.WriteString("- Why it is watched: " + r.why + "\n")
@@ -496,10 +500,14 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 	r := &report{
 		title:  display(arr) + " " + path.Base(k.name) + " logic changed outside the imported patterns",
 		labels: []string{labelCandidate},
-		intro:  display(arr) + " changed parsing logic outside the patterns releasename imports from this file.",
+		intro:  display(arr) + " changed code in this file outside the patterns releasename imports.",
 		file:   codeSpan(k.name),
 		why:    "a parsing change outside the imported patterns can change how releases are read.",
 		footer: "The watch leaves out comments and blank lines. A changed indentation still shows. " + listedUntil,
+	}
+	if p := w.m.port(arr, k.name); p != nil {
+		r.ported = codeSpan(p.Go)
+		r.footer = "The watch leaves out comments and blank lines. A changed indentation still shows. This issue closes once the Go code was looked at and the file's commit in `patterns.manifest.json` is moved past this change."
 	}
 	prev, prevErr := w.up.file(ctx, w.repos[arr], from, k.name)
 	cur, curErr := w.up.file(ctx, w.repos[arr], to, k.name)
@@ -510,6 +518,9 @@ func (w *watcher) logicReport(ctx context.Context, k watchKey, from, to string) 
 	}
 	switch {
 	case prevErr != nil && curErr != nil:
+		if r.ported != "" {
+			r.sections = []string{"The file is at neither commit: the manifest names a wrong path."}
+		}
 		return r, nil
 	case curErr != nil:
 		r.sections = []string{"The file is gone at " + codeSpan(to[:7]) + ": removed or moved."}
