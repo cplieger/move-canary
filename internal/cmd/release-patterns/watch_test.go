@@ -531,7 +531,7 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 		u.atHead(sonarrRp, portedPath, strings.Replace(watchPorted, "3200", "3000", 1))
 		got := runNotices(t, u)
 		if len(got) != 1 || got[0].ID != "sonarr-logic-size-cs" ||
-			!strings.Contains(got[0].Body, "- Ported by hand to: `own.go: limits`\n") || !strings.Contains(got[0].Body, "+     int Limit = 3000;") {
+			!strings.Contains(got[0].Body, "- Go code to compare: `own.go: limits`\n") || !strings.Contains(got[0].Body, "+     int Limit = 3000;") {
 			t.Errorf("got %v", got)
 		}
 	})
@@ -540,7 +540,7 @@ func TestNoticeLogicOutsideImportedSymbols(t *testing.T) {
 		changed := strings.Replace(watchPorted, "3200", "3000", 1)
 		u.put(sonarrRp, recordedP, portedPath, changed)
 		u.atHead(sonarrRp, portedPath, changed)
-		if got := runNotices(t, u); len(got) != 1 || got[0].From != portedAt || !strings.Contains(got[0].Body, "is moved past this change") {
+		if got := runNotices(t, u); len(got) != 1 || got[0].From != portedAt || !got[0].Stays || !strings.Contains(got[0].Body, "is moved past this change") {
 			t.Errorf("got %v", got)
 		}
 	})
