@@ -1,0 +1,34 @@
+# check=error=true
+FROM scratch AS ci
+# v1.0.0-dev.28
+ADD https://github.com/escarcelle/ci.git#31a8482675bc6c6c9ef3eb2b71bb21ad9d5688c6:licenses /
+
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+ARG TARGETOS TARGETARCH
+ENV GOTOOLCHAIN=auto
+COPY --from=ci / /ci/
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/move-canary . \
+    && sh /ci/collect-licenses.sh --name move-canary
+
+FROM alpine:3.25 AS base
+ARG PKG_REFRESH=static
+RUN echo "package refresh: $PKG_REFRESH" && apk upgrade --no-cache
+
+FROM alpine:3.25 AS licenses
+RUN apk add --no-cache bzip2 curl lzip spdx-licenses-text tar xz zstd
+COPY --from=ci / /ci/
+COPY --from=base /lib/apk/db/installed /image/lib/apk/db/installed
+COPY --from=base /etc/alpine-release /image/etc/alpine-release
+COPY --from=base /etc/apk/arch /image/etc/apk/arch
+RUN sh /ci/collect-licenses.sh --apk /image
+
+FROM base
+COPY --from=build /out/move-canary /usr/local/bin/move-canary
+COPY --from=build /out/usr/share/licenses/ /usr/share/licenses/
+COPY --from=licenses /out/usr/share/licenses/ /usr/share/licenses/
+USER 65532:65532
+EXPOSE 8080
+HEALTHCHECK --interval=2s --timeout=3s --retries=3 --start-period=5s CMD ["move-canary", "health"]
+ENTRYPOINT ["move-canary"]

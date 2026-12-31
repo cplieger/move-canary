@@ -1,0 +1,36 @@
+# The part of the old account: an image, a timed run, a run that fails.
+name: Old
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the image, empty for none
+        default: ""
+      fail:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  old:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          docker build -q -t "ghcr.io/cplieger/move-canary:$TAG" --label "org.opencontainers.image.source=https://github.com/cplieger/move-canary" .
+          docker push -q "ghcr.io/cplieger/move-canary:$TAG"
+      - if: inputs.fail
+        run: exit 1
