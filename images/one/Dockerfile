@@ -1,0 +1,6 @@
+# check=error=true
+FROM alpine:3.25
+ARG PKG_REFRESH=static
+RUN echo "$PKG_REFRESH" >/one
+HEALTHCHECK NONE
+USER 65532:65532
