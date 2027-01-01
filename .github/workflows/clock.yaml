@@ -1,0 +1,20 @@
+# Tries how late GitHub starts a timed run, at different hours.
+name: Clock
+on:
+  schedule:
+    - cron: "0 12 * * *"
+    - cron: "7 15 * * *"
+    - cron: "7 18 * * *"
+    - cron: "7 21 * * *"
+    - cron: "7 0 * * *"
+    - cron: "7 6 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  clock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          PLANNED: ${{ github.event.schedule }}
+        run: echo "::notice::planned $PLANNED, started $(date -u +%FT%TZ)"
